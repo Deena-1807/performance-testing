@@ -96,16 +96,20 @@ async function performLogin(page: Page) {
 
   const username = await firstVisible(page, [
     '#SWEUserName',
-    'input[name*="User"]',
-    'input[id*="User"]',
+    'input[name*="user" i]',
+    'input[id*="user" i]',
+    'input[aria-label*="user" i]',
     'input[name*="username" i]',
     'input[placeholder*="User"]',
+    'input[type="text"]',
     'input[type="email"]',
   ]);
   const password = await firstVisible(page, [
     '#SWEPassword',
-    'input[name*="Pass"]',
-    'input[id*="Pass"]',
+    'input[name*="pass" i]',
+    'input[id*="pass" i]',
+    'input[aria-label*="pass" i]',
+    'input[placeholder*="Password" i]',
     'input[name*="password" i]',
     'input[type="password"]',
   ]);
@@ -124,6 +128,7 @@ async function performLogin(page: Page) {
     );
   }
 
+  await username.click();
   await username.fill(USERNAME);
   await password.fill(PASSWORD);
   await loginButton.click();
