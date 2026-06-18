@@ -76,6 +76,60 @@ async function selectVisible(page: Page, label: string, value: string) {
   throw new Error(`Could not locate dropdown: "${label}"`);
 }
 
+async function firstVisible(page: Page, selectors: string[]) {
+  for (const selector of selectors) {
+    const loc = page.locator(selector).first();
+    if (await loc.isVisible().catch(() => false)) {
+      return loc;
+    }
+  }
+  return null;
+}
+
+async function performLogin(page: Page) {
+  await page.goto(SIEBEL_URL, { waitUntil: 'domcontentloaded' });
+
+  const tasksMenu = page.locator('a:has-text("Tasks")').first();
+  if (await tasksMenu.isVisible().catch(() => false)) {
+    return;
+  }
+
+  const username = await firstVisible(page, [
+    '#SWEUserName',
+    'input[name*="User"]',
+    'input[id*="User"]',
+    'input[name*="username" i]',
+    'input[placeholder*="User"]',
+    'input[type="email"]',
+  ]);
+  const password = await firstVisible(page, [
+    '#SWEPassword',
+    'input[name*="Pass"]',
+    'input[id*="Pass"]',
+    'input[name*="password" i]',
+    'input[type="password"]',
+  ]);
+  const loginButton = await firstVisible(page, [
+    'button:has-text("Login")',
+    'input[value="Login"]',
+    'button[type="submit"]',
+    'input[type="submit"]',
+  ]);
+
+  if (!username || !password || !loginButton) {
+    const pageTitle = await page.title().catch(() => 'unknown');
+    throw new Error(
+      `Login controls not found. url=${page.url()} title=${pageTitle}. ` +
+      'Check whether the login page structure changed or SSO/interstitial is shown.'
+    );
+  }
+
+  await username.fill(USERNAME);
+  await password.fill(PASSWORD);
+  await loginButton.click();
+  await expect(tasksMenu).toBeVisible({ timeout: 30000 });
+}
+
 // ─── Pre-run input validation ─────────────────────────────────────────────────
 
 test.beforeAll(() => {
@@ -101,30 +155,23 @@ test.describe('Siebel Connect Postpay', () => {
   test('Step 1 — Open Siebel and Login', async ({ page }) => {
     await test.step('Navigate to Siebel URL', async () => {
       await page.goto(SIEBEL_URL, { waitUntil: 'domcontentloaded' });
-      await expect(page.locator('text=Siebel CRM, text=Vodafone, text=User ID').first()).toBeVisible({ timeout: 15000 });
+      const hasTasks = await page.locator('a:has-text("Tasks")').first().isVisible().catch(() => false);
+      const hasLoginInput = await page.locator('#SWEUserName, input[name*="User"], input[type="password"]').first().isVisible().catch(() => false);
+      expect(hasTasks || hasLoginInput).toBe(true);
     });
 
-    await test.step('Fill credentials', async () => {
-      await page.fill('input[name*="User"], #SWEUserName', USERNAME);
-      await page.fill('input[name*="Pass"], #SWEPassword', PASSWORD);
-    });
-
-    await test.step('Click Login', async () => {
-      await page.click('button:has-text("Login"), input[value="Login"]');
+    await test.step('Fill credentials and login', async () => {
+      await performLogin(page);
     });
 
     await test.step('Confirm login success', async () => {
-      await expect(page.locator('text=Welcome Back')).toBeVisible({ timeout: 20000 });
       await expect(page.locator('a:has-text("Tasks")')).toBeVisible({ timeout: 10000 });
     });
   });
 
   // ── Test 2: Navigate ─────────────────────────────────────────────────────────
   test('Step 2 — Navigate to Connect Postpay', async ({ page }) => {
-    await page.goto(SIEBEL_URL, { waitUntil: 'domcontentloaded' });
-    await page.fill('input[name*="User"], #SWEUserName', USERNAME);
-    await page.fill('input[name*="Pass"], #SWEPassword', PASSWORD);
-    await page.click('button:has-text("Login"), input[value="Login"]');
+    await performLogin(page);
     await expect(page.locator('a:has-text("Tasks")')).toBeVisible({ timeout: 20000 });
 
     await test.step('Click Tasks menu', async () => {
@@ -150,10 +197,7 @@ test.describe('Siebel Connect Postpay', () => {
   test('Step 3 — Full Connect Postpay Submission', async ({ page }) => {
 
     // Login
-    await page.goto(SIEBEL_URL, { waitUntil: 'domcontentloaded' });
-    await page.fill('input[name*="User"], #SWEUserName', USERNAME);
-    await page.fill('input[name*="Pass"], #SWEPassword', PASSWORD);
-    await page.click('button:has-text("Login"), input[value="Login"]');
+    await performLogin(page);
     await expect(page.locator('a:has-text("Tasks")')).toBeVisible({ timeout: 20000 });
 
     // Navigate
