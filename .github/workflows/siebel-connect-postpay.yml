@@ -1,0 +1,75 @@
+name: Siebel Connect Postpay
+
+# Run manually from the GitHub Actions tab, or trigger via API/Copilot Studio.
+on:
+  workflow_dispatch:
+    inputs:
+      firstName:
+        description: 'Contact First Name'
+        required: true
+        default: 'John'
+      lastName:
+        description: 'Contact Last Name'
+        required: true
+        default: 'Doe'
+      dob:
+        description: 'Date of Birth (dd/MM/yyyy)'
+        required: true
+        default: '15/06/1985'
+      contactNumber:
+        description: 'Contact Number (11 digits, starts with 641)'
+        required: true
+        default: '64112345678'
+      email:
+        description: 'Email Address'
+        required: true
+        default: 'john.doe@example.com'
+
+jobs:
+  run-connect-postpay:
+    # IMPORTANT: this runs on YOUR self-hosted runner inside the corporate
+    # network, where the internal Siebel host is reachable.
+    runs-on: [self-hosted, siebel]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Install dependencies
+        working-directory: src
+        run: npm ci || npm install
+
+      - name: Install Playwright browser
+        working-directory: src
+        run: npx playwright install chromium
+
+      - name: Run Connect Postpay (Step 3)
+        env:
+          # Stored as GitHub repo/environment secrets — never hard-code these.
+          SIEBEL_URL: ${{ secrets.SIEBEL_URL }}
+          SIEBEL_USERNAME: ${{ secrets.SIEBEL_USERNAME }}
+          SIEBEL_PASSWORD: ${{ secrets.SIEBEL_PASSWORD }}
+          # Pass the user inputs through to the test.
+          INPUT_FIRST_NAME: ${{ github.event.inputs.firstName }}
+          INPUT_LAST_NAME: ${{ github.event.inputs.lastName }}
+          INPUT_DOB: ${{ github.event.inputs.dob }}
+          INPUT_CONTACT_NUMBER: ${{ github.event.inputs.contactNumber }}
+          INPUT_EMAIL: ${{ github.event.inputs.email }}
+          # Headless on the runner (no display server needed).
+          PLAYWRIGHT_HEADLESS: 'true'
+        run: npx playwright test --config playwright.config.ts --grep "Step 3"
+
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
